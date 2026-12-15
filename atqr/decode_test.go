@@ -341,6 +341,19 @@ func TestDecodeRefusesABrokenBitmap(t *testing.T) {
 	}
 }
 
+// A bitmap's pixels start right after its header, whatever the first ones look like (a space, a line end, half a
+// UTF-8 letter).
+func TestDecodeBitmapFirstPixels(t *testing.T) {
+	g := a4(t, standard, 100, 100)
+	for _, first := range []string{"    ", "\n\n\n\n", "\r\n 1", "\xc3\xa9\xff\xff"} {
+		copy(g.Pix, first)
+		pgm := append(fmt.Appendf(nil, "P5\n%d %d\n255\n", g.Rect.Dx(), g.Rect.Dy()), g.Pix...)
+		if got, err := reader(0).Decode(t.Context(), pgm); err != nil || got != standard {
+			t.Errorf("first pixels %q: %q, %v", first, got, err)
+		}
+	}
+}
+
 // paste draws img onto g at x, y.
 func paste(g *image.Gray, img image.Image, x, y int) *image.Gray {
 	b := img.Bounds()
