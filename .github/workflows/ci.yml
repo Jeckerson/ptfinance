@@ -1,6 +1,5 @@
 name: CI
 
-# GitHub's own runners only: anybody can open a pull request here, and a self-hosted runner would run its code.
 on:
   push:
     branches: [main]
