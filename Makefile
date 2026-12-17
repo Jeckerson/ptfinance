@@ -12,4 +12,5 @@ test:
 	go test -race ./...
 
 fuzz:
-	go test -fuzz FuzzParse -fuzztime 1m ./atqr
+	go test -run '^$$' -fuzz FuzzParse -fuzztime 1m ./atqr
+	go test -run '^$$' -fuzz FuzzParseStatement -fuzztime 1m -fuzzminimizetime 1x ./novobanco

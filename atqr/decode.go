@@ -20,6 +20,8 @@ import (
 	"github.com/makiuchi-d/gozxing"
 	multiqr "github.com/makiuchi-d/gozxing/multi/qrcode"
 	_ "golang.org/x/image/webp" // some phones and messaging apps save it
+
+	"github.com/Jeckerson/ptfinance/internal/poppler"
 )
 
 // Errors of reading a file.
@@ -452,7 +454,7 @@ func (r Reader) pdftoppm(ctx context.Context, data []byte) ([][]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "-r", "200", "-f", "1", "-l", strconv.Itoa(maxPages), "-gray", in, filepath.Join(dir, "page"))
-	cmd.Env = toolEnv()
+	cmd.Env = poppler.Env()
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("atqr: pdftoppm: %w: %s", err, bytes.TrimSpace(out))
 	}
@@ -473,15 +475,4 @@ func (r Reader) pdftoppm(ctx context.Context, data []byte) ([][]byte, error) {
 		pages = append(pages, b)
 	}
 	return pages, nil
-}
-
-// toolEnv is the environment pdftoppm gets: where to find programs, fonts and temporary files, and nothing else.
-func toolEnv() []string {
-	env := []string{}
-	for _, k := range []string{"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "XDG_CACHE_HOME", "FONTCONFIG_FILE", "FONTCONFIG_PATH", "SYSTEMROOT"} {
-		if v, ok := os.LookupEnv(k); ok {
-			env = append(env, k+"="+v)
-		}
-	}
-	return env
 }

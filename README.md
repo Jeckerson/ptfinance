@@ -5,6 +5,9 @@ Go packages for Portuguese business paperwork.
 | Package | What it does |
 |---|---|
 | [`atqr`](atqr) | Finds the QR code every Portuguese invoice carries (Portaria 195/2020) in a photo, a scan or a PDF, reads it, and checks that its amounts add up |
+| [`novobanco`](novobanco) | Reads Novo Banco's monthly statement, its card terminal (TPA) reports and its fee invoices |
+| [`bank`](bank) | What a bank's statement says: the same types and errors for every bank |
+| [`pdftext`](pdftext) | Takes the text out of a PDF, for the packages that read text |
 
 More may follow. The API can change until v1.0.0.
 
@@ -42,10 +45,45 @@ fmt.Println(inv.IssuerNIF, inv.DocID, inv.ATCUD, inv.TotalCents, inv.VATCents)
 
 It reads what the code says. It doesn't ask the tax authority whether the invoice exists.
 
+## novobanco
+
+```sh
+go get github.com/Jeckerson/ptfinance/novobanco
+```
+
+```go
+file, err := os.ReadFile("extrato.pdf")
+if err != nil {
+	return err
+}
+text, err := pdftext.Reader{}.Layout(ctx, file)
+if err != nil {
+	return err
+}
+st, err := novobanco.ParseStatement(text, "4321") // the account, or its last digits
+if err != nil {
+	return err // bank.ErrNotStatement, ErrNoAccount, ErrMalformed or ErrBalances
+}
+for _, m := range st.Movements {
+	fmt.Println(m.BookedOn.Format(time.DateOnly), m.Description, m.AmountCents)
+}
+```
+
+- **A statement that doesn't add up is refused whole.** The text doesn't say whether an amount was a debit or a credit,
+  so each sign comes from the balances around it, and a missing line or page shows.
+- **Card terminal:** `ParseTPADetail` reads the detailed report, operation by operation. `ParseTPASummary` reads the
+  month's summary, with the other brands and the bank's charges.
+- **Fees:** `ParseInvoice` reads the bank's invoices for them.
+- **The text comes from you.** `pdftext` needs `pdftotext` (Debian and Ubuntu: `poppler-utils`) and gives it none of
+  your environment variables. It still runs as your user: to parse strangers' PDFs in a sandbox, run `pdftotext` there.
+- A scan has no text to read, so it is refused.
+
+This project isn't affiliated with Novo Banco.
+
 ## Something doesn't read?
 
-Open an issue with the code's text, its numbers changed, or a made-up file that fails the same way. **Please don't post
-a real invoice:** it holds people's tax numbers.
+Open an issue with the text, its names and numbers changed, or a made-up file that fails the same way. **Please don't
+post a real invoice or statement:** it holds people's tax numbers and who they pay.
 
 ## Licence
 
