@@ -56,7 +56,7 @@ file, err := os.ReadFile("extrato.pdf")
 if err != nil {
 	return err
 }
-text, err := pdftext.Reader{}.Layout(ctx, file)
+text, err := pdftext.Reader{MaxPages: 50}.Layout(ctx, file) // a longer file is refused before it is read
 if err != nil {
 	return err
 }
@@ -69,6 +69,7 @@ for _, m := range st.Movements {
 }
 ```
 
+- **One statement, several accounts:** `Accounts` gives the numbers of those it holds, for `ParseStatement`.
 - **A statement that doesn't add up is refused whole.** The text doesn't say whether an amount was a debit or a credit,
   so each sign comes from the balances around it, and a missing line or page shows.
 - **Card terminal:** `ParseTPADetail` reads the detailed report, operation by operation. `ParseTPASummary` reads the

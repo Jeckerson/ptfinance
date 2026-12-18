@@ -3,6 +3,7 @@ package novobanco
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +31,23 @@ func StatementNumber(text string) string {
 		return m[1]
 	}
 	return ""
+}
+
+// Accounts are the accounts a statement holds, as it prints their numbers: digits only, in order, each once. Any of them
+// can be given to ParseStatement. They are nil when the text isn't a statement.
+func Accounts(text string) []string {
+	if StatementNumber(text) == "" {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if h := accountLine.FindStringSubmatch(line); h != nil {
+			if digits := strings.ReplaceAll(h[2], " ", ""); !slices.Contains(out, digits) {
+				out = append(out, digits)
+			}
+		}
+	}
+	return out
 }
 
 // ParseStatement reads one account of a monthly statement ("Extrato Integrado"), which may hold several. account is the
