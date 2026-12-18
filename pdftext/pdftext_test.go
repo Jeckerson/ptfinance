@@ -15,18 +15,25 @@ import (
 )
 
 // pdfOf is a one-page PDF with a line of text at each position.
-func pdfOf(lines ...string) []byte {
-	var content bytes.Buffer
-	for i, l := range lines {
-		fmt.Fprintf(&content, "BT /F1 10 Tf 40 %d Td (%s) Tj ET\n", 780-20*i, l)
+func pdfOf(lines ...string) []byte { return pagesOf(lines) }
+
+// pagesOf is a PDF with a page for each list of lines.
+func pagesOf(pages ...[]string) []byte {
+	objects := []string{"<< /Type /Catalog /Pages 2 0 R >>", ""}
+	var kids []string
+	for _, lines := range pages {
+		var content bytes.Buffer
+		for i, l := range lines {
+			fmt.Fprintf(&content, "BT /F1 10 Tf 40 %d Td (%s) Tj ET\n", 780-20*i, l)
+		}
+		n := len(objects) + 1
+		kids = append(kids, fmt.Sprintf("%d 0 R", n))
+		objects = append(objects,
+			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents %d 0 R /Resources << /Font << /F1 %d 0 R >> >> >>", n+1, 3+2*len(pages)),
+			fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", content.Len(), content.String()))
 	}
-	objects := []string{
-		"<< /Type /Catalog /Pages 2 0 R >>",
-		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", content.Len(), content.String()),
-		"<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
-	}
+	objects[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), len(pages))
+	objects = append(objects, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
 	var b bytes.Buffer
 	b.WriteString("%PDF-1.4\n")
 	var offsets []int
@@ -110,5 +117,36 @@ func TestLayoutStops(t *testing.T) {
 	long := script(t, "echo "+strings.Repeat("e", 5000)+" >&2; exit 1")
 	if _, err := (pdftext.Reader{PDFToText: long}).Layout(t.Context(), pdfOf()); err == nil || len(err.Error()) > 1000 {
 		t.Errorf("pdftotext's complaint isn't cut: %v", err)
+	}
+}
+
+func TestMaxPages(t *testing.T) {
+	if _, err := exec.LookPath("pdftotext"); err != nil {
+		t.Skip("pdftotext isn't installed")
+	}
+	three := pagesOf([]string{"page one"}, []string{"page two"}, []string{"page three"})
+	if _, err := (pdftext.Reader{MaxPages: 2}).Layout(t.Context(), three); !errors.Is(err, pdftext.ErrTooManyPages) {
+		t.Errorf("3 pages, 2 at most = %v", err)
+	}
+	for _, r := range []pdftext.Reader{{MaxPages: 3}, {MaxPages: 4}, {}} {
+		text, err := r.Layout(t.Context(), three)
+		if err != nil || !strings.Contains(text, "page one") || !strings.Contains(text, "page three") {
+			t.Errorf("3 pages, %d at most = %q, %v", r.MaxPages, text, err)
+		}
+	}
+}
+
+// pdftotext reads one page past the limit, and no more: a file of many pages is refused without reading them all.
+func TestMaxPagesStopsTheTool(t *testing.T) {
+	text, err := pdftext.Reader{PDFToText: script(t, `echo args: "$@"`), MaxPages: 2}.Layout(t.Context(), pdfOf())
+	if err != nil || !strings.Contains(text, "args: -layout -enc UTF-8 -l 3 ") {
+		t.Errorf("pdftotext was asked %q, %v", text, err)
+	}
+	pages := script(t, `printf 'one\fmore\ftoo many\f'`)
+	if _, err := (pdftext.Reader{PDFToText: pages, MaxPages: 2}).Layout(t.Context(), pdfOf()); !errors.Is(err, pdftext.ErrTooManyPages) {
+		t.Errorf("3 page breaks, 2 at most = %v", err)
+	}
+	if _, err := (pdftext.Reader{PDFToText: pages, MaxPages: 3}).Layout(t.Context(), pdfOf()); err != nil {
+		t.Errorf("3 page breaks, 3 at most = %v", err)
 	}
 }

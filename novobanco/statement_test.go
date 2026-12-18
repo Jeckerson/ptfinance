@@ -3,6 +3,7 @@ package novobanco_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -94,6 +95,27 @@ func TestParseStatement(t *testing.T) {
 	}
 }
 
+func TestAccounts(t *testing.T) {
+	got := novobanco.Accounts(statement)
+	if want := []string{"000000004321", "000000008765"}; !slices.Equal(got, want) {
+		t.Errorf("accounts = %q, want %q", got, want)
+	}
+	for _, a := range got {
+		if _, err := novobanco.ParseStatement(statement, a); err != nil {
+			t.Errorf("account %s is found, yet not read: %v", a, err)
+		}
+	}
+	for name, text := range map[string]string{
+		"not a statement":       "just text",
+		"no statement's number": strings.ReplaceAll(statement, "Extrato Integrado nº 2/2031", "Extrato"),
+		"nothing":               "",
+	} {
+		if got := novobanco.Accounts(text); got != nil {
+			t.Errorf("%s: accounts = %q", name, got)
+		}
+	}
+}
+
 func TestParseStatementRefuses(t *testing.T) {
 	for name, tc := range map[string]struct {
 		text, account string
@@ -144,6 +166,9 @@ func TestParseStatementIsQuickOnALongText(t *testing.T) {
 	start := time.Now()
 	if _, err := novobanco.ParseStatement(text, "1"); !errors.Is(err, bank.ErrBalances) {
 		t.Errorf("no closing balance: %v", err)
+	}
+	if got := novobanco.Accounts(text); len(got) != 1 {
+		t.Errorf("accounts = %q", got)
 	}
 	if d := time.Since(start); d > 20*time.Second {
 		t.Errorf("1 MB took %v", d)
