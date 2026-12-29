@@ -25,3 +25,6 @@ report:
   if: is_default_branch
   datastores:
     - artifact://${GITHUB_REPOSITORY}
+# No page with the changed lines: drawing it went past octocov's time limit on a large pull request elsewhere.
+viewer: none
+timeout: 1min # default 30 s, GitHub's API calls included
