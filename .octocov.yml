@@ -1,0 +1,27 @@
+# Code coverage by octocov (https://github.com/k1LoW/octocov), a step of ci.yml. It is there to be looked at: nothing
+# fails when it falls. The report of the default branch is kept as an artifact, and the next ones are compared with it.
+coverage:
+  paths:
+    - coverage.out
+codeToTestRatio:
+  code:
+    - "**/*.go"
+    - "!**/*_test.go"
+  test:
+    - "**/*_test.go"
+testExecutionTime:
+  if: true
+diff:
+  datastores:
+    - artifact://${GITHUB_REPOSITORY}
+comment:
+  if: is_pull_request
+  updatePrevious: true
+  hideFooterLink: true
+summary:
+  if: true
+  hideFooterLink: true
+report:
+  if: is_default_branch
+  datastores:
+    - artifact://${GITHUB_REPOSITORY}

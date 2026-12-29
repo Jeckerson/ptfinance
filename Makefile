@@ -9,7 +9,7 @@ lint:
 	go mod tidy -diff
 
 test:
-	go test -race ./...
+	go test -race $(COVER) ./...
 
 fuzz:
 	go test -run '^$$' -fuzz FuzzParse -fuzztime 1m ./atqr
