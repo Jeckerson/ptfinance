@@ -178,6 +178,40 @@ func TestDecodeLargeScansEarly(t *testing.T) {
 	}
 }
 
+// specked is a code as a receipt printer leaves it: white specks inside its black squares, more of them where the paper
+// is rough, and edges that waver.
+func specked(g *image.Gray, share float64) *image.Gray {
+	r := rand.New(rand.NewPCG(3, 4))
+	out := image.NewGray(g.Rect)
+	copy(out.Pix, g.Pix)
+	for i, p := range g.Pix {
+		if p == 0 {
+			out.Pix[i] = uint8(30 + r.IntN(50))
+			if r.Float64() < share {
+				out.Pix[i] = uint8(170 + r.IntN(80))
+			}
+		}
+	}
+	return out
+}
+
+// A receipt's code at 300 dpi, its squares 5 pixels wide and full of white specks: it reads softened only.
+func TestDecodeSpeckledReceipt(t *testing.T) {
+	for _, share := range []float64{0.25, 0.3, 0.35} {
+		for name, img := range map[string]*image.Gray{
+			"a long receipt":     page(specked(code(t, standard, 354), share), 930, 7100, 300, 6600),
+			"a photo of its end": page(specked(code(t, standard, 354), share), 960, 1400, 300, 700),
+		} {
+			start := time.Now()
+			got, err := reader(0).DecodeImage(t.Context(), img)
+			if err != nil || got != standard {
+				t.Errorf("%s, %v of the black is white: %q, %v", name, share, got, err)
+			}
+			t.Logf("%s, %v: %v", name, share, time.Since(start))
+		}
+	}
+}
+
 // heic is the start of an iPhone photo: an ISO media file of brand heic (the rest doesn't matter to the test).
 var heic = append([]byte{0, 0, 0, 24, 'f', 't', 'y', 'p', 'h', 'e', 'i', 'c'}, make([]byte, 64)...)
 

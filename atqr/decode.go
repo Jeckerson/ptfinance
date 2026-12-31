@@ -157,9 +157,9 @@ func isHEIC(b []byte) bool {
 // the smaller copy is also the one that reads a receipt printer's dots.
 const large = 2000
 
-// DecodeImage finds the invoice code in a photo or scan. It tries the image as it is, with more contrast, turned,
-// resized, and in overlapping crops (a small code on a busy page), until one reads or the budget runs out. A large
-// image is tried at 1600 and 2400 pixels first, then as it is, and turned only at 1600.
+// DecodeImage finds the invoice code in a photo or scan. It tries the image as it is, with more contrast, softened,
+// turned, resized, and in overlapping crops (a small code on a busy page), until one reads or the budget runs out. A
+// large image is tried at 1600 and 2400 pixels first, then turned at 1600, and only then at its full size.
 func (r Reader) DecodeImage(ctx context.Context, img image.Image) (string, error) {
 	codes, err := r.decodeImage(ctx, img)
 	if err != nil {
@@ -189,6 +189,7 @@ func (r Reader) decodeImage(ctx context.Context, img image.Image) ([]string, err
 	candidates := []func() *image.Gray{
 		func() *image.Gray { return gray },
 		func() *image.Gray { return stretched },
+		func() *image.Gray { return soften(stretched) },
 		func() *image.Gray { return fit(stretched, 1600) },
 		func() *image.Gray { return rotate90(stretched) },
 		func() *image.Gray { return rotate90(rotate90(stretched)) },
@@ -199,11 +200,12 @@ func (r Reader) decodeImage(ctx context.Context, img image.Image) ([]string, err
 		candidates = []func() *image.Gray{
 			func() *image.Gray { return small },
 			func() *image.Gray { return fit(stretched, 2400) },
-			func() *image.Gray { return gray },
-			func() *image.Gray { return stretched },
 			func() *image.Gray { return rotate90(small) },
 			func() *image.Gray { return rotate90(rotate90(small)) },
 			func() *image.Gray { return rotate90(rotate90(rotate90(small))) },
+			func() *image.Gray { return soften(stretched) }, // of the three at full size, the one that reads most
+			func() *image.Gray { return gray },
+			func() *image.Gray { return stretched },
 		}
 	}
 	for _, c := range candidates {
@@ -318,6 +320,37 @@ func stretch(g *image.Gray) *image.Gray {
 		out.Pix[i] = level[p]
 	}
 	return out
+}
+
+// soften blurs by 1.4 pixels: a Gaussian, as the weights 1 8 28 56 70 56 28 8 1 across and then down. A receipt printer
+// leaves white specks in a code's black squares, 5 or 6 pixels wide in a 300 dpi scan. This closes them and leaves the
+// squares apart. The outer 4 pixels aren't blurred that way: a code has a quiet zone there.
+func soften(g *image.Gray) *image.Gray {
+	const r = 4
+	w, h := g.Rect.Dx(), g.Rect.Dy()
+	across, out := image.NewGray(g.Rect), image.NewGray(g.Rect)
+	copy(across.Pix, g.Pix)
+	for y := 0; y < h; y++ {
+		from, to := g.Pix[y*w:(y+1)*w], across.Pix[y*w:(y+1)*w]
+		for x := r; x < w-r; x++ {
+			to[x] = weigh(from[x-4], from[x-3], from[x-2], from[x-1], from[x], from[x+1], from[x+2], from[x+3], from[x+4])
+		}
+	}
+	copy(out.Pix, across.Pix)
+	for y := r; y < h-r; y++ {
+		row := func(d int) []uint8 { return across.Pix[(y+d)*w : (y+d+1)*w] }
+		a, b, c, d, e, f, g, h, i := row(-4), row(-3), row(-2), row(-1), row(0), row(1), row(2), row(3), row(4)
+		to := out.Pix[y*w : (y+1)*w]
+		for x := range to {
+			to[x] = weigh(a[x], b[x], c[x], d[x], e[x], f[x], g[x], h[x], i[x])
+		}
+	}
+	return out
+}
+
+// weigh is soften's average of nine pixels in a line, e the middle one.
+func weigh(a, b, c, d, e, f, g, h, i uint8) uint8 {
+	return uint8((uint(a) + uint(i) + 8*(uint(b)+uint(h)) + 28*(uint(c)+uint(g)) + 56*(uint(d)+uint(f)) + 70*uint(e) + 128) >> 8)
 }
 
 func rotate90(g *image.Gray) *image.Gray {
